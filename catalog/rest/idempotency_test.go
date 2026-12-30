@@ -20,6 +20,7 @@ package rest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -885,7 +886,9 @@ func TestCommitDialError(t *testing.T) {
 			_, err := send(t.Context(), server.Client(), kc, &reqConfig{}, nil, func() (*http.Request, error) {
 				return http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL, strings.NewReader("{}"))
 			})
-			require.ErrorIs(t, err, syscall.ECONNREFUSED)
+			require.True(t, errors.Is(err, syscall.ECONNREFUSED) ||
+				strings.Contains(strings.ToLower(err.Error()), "actively refused"),
+				"expected a connection-refused transport error, got %v", err)
 			require.NotErrorIs(t, err, ErrCommitStateUnknown)
 		})
 	}

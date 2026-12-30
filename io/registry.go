@@ -28,6 +28,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/apache/iceberg-go/internal/fileuri"
 	"github.com/apache/iceberg-go/internal/schemes"
 )
 
@@ -196,7 +197,14 @@ func (r *Registry) inferFileIOFromScheme(ctx context.Context, path string, props
 	// prefix is a valid URI scheme. Prefix it with `./` to select a local path.
 	// On Windows, a drive prefix is also valid URI scheme text. Keep volume
 	// paths on the native-path branch.
-	if filepath.VolumeName(path) == "" && hasURIScheme {
+	windowsDriveFileURI := len(path) > len("file://") &&
+		strings.EqualFold(path[:len("file://")], "file://") &&
+		fileuri.HasWindowsDrivePrefix(path[len("file://"):]) &&
+		strings.Contains(path[len("file://"):], "\\")
+	if windowsDriveFileURI {
+		normalized := "/" + strings.ReplaceAll(path[len("file://"):], "\\", "/")
+		parsed = &url.URL{Scheme: "file", Path: normalized}
+	} else if filepath.VolumeName(path) == "" && hasURIScheme {
 		var err error
 		parsed, err = url.Parse(path)
 		if err != nil {

@@ -52,6 +52,7 @@ type Output interface {
 	RemoveDanglingDeletesResult(result RemoveDanglingDeletesResult)
 	UpgradeResult(result UpgradeResult)
 	RollbackResult(result RollbackResult)
+	RewriteManifestsResult(result RewriteManifestsResult)
 	RefCreated(result RefCreatedResult)
 	RefDeleted(result RefDeletedResult)
 	Text(string)

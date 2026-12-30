@@ -50,6 +50,7 @@ func TestLoadConfig(t *testing.T) {
 	t.Run("implicit home directory config", func(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
 		contents := []byte("max-workers: 3\n")
 		require.NoError(t, os.WriteFile(filepath.Join(home, cfgFile), contents, 0o600))
 
@@ -60,6 +61,7 @@ func TestLoadConfig(t *testing.T) {
 
 	t.Run("implicit missing config", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
+		t.Setenv("USERPROFILE", os.Getenv("HOME"))
 		data, err := LoadConfig("")
 		require.NoError(t, err)
 		assert.Nil(t, data)
@@ -67,6 +69,7 @@ func TestLoadConfig(t *testing.T) {
 
 	t.Run("implicit config ignores GOICEBERG_HOME", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
+		t.Setenv("USERPROFILE", os.Getenv("HOME"))
 		alternateHome := t.TempDir()
 		t.Setenv("GOICEBERG_HOME", alternateHome)
 		require.NoError(t, os.WriteFile(filepath.Join(alternateHome, cfgFile), []byte("max-workers: 7\n"), 0o600))
@@ -78,6 +81,7 @@ func TestLoadConfig(t *testing.T) {
 
 	t.Run("implicit config with unavailable home", func(t *testing.T) {
 		t.Setenv("HOME", "")
+		t.Setenv("USERPROFILE", "")
 		if _, err := os.UserHomeDir(); err == nil {
 			t.Skip("this platform still resolves a home directory without HOME")
 		}

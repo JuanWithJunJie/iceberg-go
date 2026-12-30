@@ -381,17 +381,27 @@ func (s *HadoopCatalogTestSuite) TestRegistrationMissingWarehouse() {
 func (s *HadoopCatalogTestSuite) TestNewCatalogTrimsTrailingSlash() {
 	cat, err := NewCatalog(context.Background(), "test", "/tmp/wh/", nil)
 	s.Require().NoError(err)
-	s.Equal("/tmp/wh", cat.warehouse)
+	want, err := filepath.Abs(filepath.FromSlash("/tmp/wh"))
+	s.Require().NoError(err)
+	s.Equal(want, cat.warehouse)
 }
 
 func (s *HadoopCatalogTestSuite) TestNewCatalogStripsFilePrefix() {
 	cat, err := NewCatalog(context.Background(), "test", "file:///tmp/wh", nil)
 	s.Require().NoError(err)
-	s.Equal("/tmp/wh", cat.warehouse)
+	want, err := filepath.Abs(filepath.FromSlash("/tmp/wh"))
+	s.Require().NoError(err)
+	s.Equal(want, cat.warehouse)
 
 	cat, err = NewCatalog(context.Background(), "test", "file:/tmp/wh", nil)
 	s.Require().NoError(err)
-	s.Equal("/tmp/wh", cat.warehouse)
+	s.Equal(want, cat.warehouse)
+}
+
+func (s *HadoopCatalogTestSuite) TestNewCatalogAcceptsWindowsDrivePath() {
+	cat, err := NewCatalog(context.Background(), "test", `D:\tmp\wh`, nil)
+	s.Require().NoError(err)
+	s.True(cat.isLocal)
 }
 
 func (s *HadoopCatalogTestSuite) TestNewCatalogRequiresOptInForRemoteSchemes() {
@@ -1113,7 +1123,7 @@ func (s *HadoopCatalogTestSuite) TestLoadNamespaceProperties() {
 
 	props, err := s.cat.LoadNamespaceProperties(context.Background(), []string{"ns"})
 	s.Require().NoError(err)
-	s.Equal(iceberg.Properties{"location": "file://" + nsDir}, props)
+	s.Equal(iceberg.Properties{"location": localFileURI(nsDir)}, props)
 }
 
 func (s *HadoopCatalogTestSuite) TestLoadNamespacePropertiesNotExists() {
@@ -1179,7 +1189,7 @@ func (s *HadoopCatalogTestSuite) TestLoadNamespacePropertiesNested() {
 
 	props, err := s.cat.LoadNamespaceProperties(context.Background(), []string{"a", "b", "c"})
 	s.Require().NoError(err)
-	s.Equal("file://"+nsDir, props["location"])
+	s.Equal(localFileURI(nsDir), props["location"])
 }
 
 func (s *HadoopCatalogTestSuite) TestListNamespacesMixedContent() {

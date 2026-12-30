@@ -293,6 +293,15 @@ table's target size in bytes.
 iceberg rewrite-manifests --spec-id 0 my_db.events
 ```
 
+With `--output json`, the command emits these fields.
+
+| Field | Description |
+| ----- | ----------- |
+| `table` | Fully qualified table name |
+| `rewritten_manifest_count` | Number of existing manifests replaced |
+| `added_manifest_count` | Number of new manifests written |
+| `no_op_reason` | Why no rewrite was performed, when applicable. The values are `no current snapshot` or `manifests already optimal` |
+
 ### `remove-dangling-deletes`
 
 Remove position and equality delete files, and deletion vectors, that no

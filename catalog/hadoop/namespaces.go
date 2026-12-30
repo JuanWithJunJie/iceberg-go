@@ -205,7 +205,7 @@ func (c *Catalog) LoadNamespaceProperties(ctx context.Context, ns table.Identifi
 
 	var loc string
 	if c.isLocal {
-		loc = (&url.URL{Scheme: "file", Path: path}).String()
+		loc = localFileURI(path)
 	} else {
 		// the path variable contains the proper scheme
 		// already if it is not a local file, so we can
@@ -214,6 +214,15 @@ func (c *Catalog) LoadNamespaceProperties(ctx context.Context, ns table.Identifi
 	}
 
 	return iceberg.Properties{"location": loc}, nil
+}
+
+func localFileURI(path string) string {
+	path = strings.ReplaceAll(path, "\\", "/")
+	if len(path) >= 2 && path[1] == ':' {
+		path = "/" + path
+	}
+
+	return (&url.URL{Scheme: "file", Path: path}).String()
 }
 
 func (c *Catalog) UpdateNamespaceProperties(_ context.Context, _ table.Identifier, _ []string, _ iceberg.Properties) (catalog.PropertiesUpdateSummary, error) {

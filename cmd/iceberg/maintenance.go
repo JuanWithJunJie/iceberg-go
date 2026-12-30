@@ -235,6 +235,13 @@ type RollbackResult struct {
 	RolledBackToSnapshotID int64  `json:"rolled_back_to_snapshot_id"`
 }
 
+type RewriteManifestsResult struct {
+	Table                  string `json:"table"`
+	RewrittenManifestCount int    `json:"rewritten_manifest_count"`
+	AddedManifestCount     int    `json:"added_manifest_count"`
+	NoOpReason             string `json:"no_op_reason,omitempty"`
+}
+
 type RefCreatedResult struct {
 	Table              string `json:"table"`
 	RefName            string `json:"ref_name"`

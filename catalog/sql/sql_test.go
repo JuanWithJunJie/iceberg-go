@@ -200,6 +200,9 @@ func (s *SqliteCatalogTestSuite) SetupTest() {
 	var err error
 	s.warehouse, err = os.MkdirTemp(os.TempDir(), "test_sql_*")
 	s.Require().NoError(err)
+	// Run after catalog/database cleanup callbacks so Windows can remove the
+	// SQLite file without an outstanding handle.
+	s.T().Cleanup(func() { _ = os.RemoveAll(s.warehouse) })
 }
 
 // catalogUri returns the file-backed SQLite DSN the whole suite shares, with a
@@ -212,7 +215,12 @@ func (s *SqliteCatalogTestSuite) catalogUri() string {
 
 // catalogURIWithBusyTimeout returns the suite's DSN with another busy timeout.
 func (s *SqliteCatalogTestSuite) catalogURIWithBusyTimeout(timeout time.Duration) string {
-	return "file://" + filepath.Join(s.warehouse, "sql-catalog.db") +
+	path := filepath.ToSlash(filepath.Join(s.warehouse, "sql-catalog.db"))
+	fileURI := "file:" + path
+	if filepath.VolumeName(s.warehouse) != "" {
+		fileURI = "file:/" + path
+	}
+	return fileURI +
 		"?_busy_timeout=" + strconv.FormatInt(timeout.Milliseconds(), 10)
 }
 
@@ -257,8 +265,10 @@ func (s *SqliteCatalogTestSuite) loadCatalogForTableCreation() *sqlcat.Catalog {
 		"init_catalog_tables": "true",
 	})
 	s.Require().NoError(err)
+	ret := cat.(*sqlcat.Catalog)
+	s.T().Cleanup(func() { _ = ret.Close() })
 
-	return cat.(*sqlcat.Catalog)
+	return ret
 }
 
 func (s *SqliteCatalogTestSuite) loadCatalogWithV1Migration() *sqlcat.Catalog {
@@ -271,17 +281,16 @@ func (s *SqliteCatalogTestSuite) loadCatalogWithV1Migration() *sqlcat.Catalog {
 		sqlcat.SchemaVersionKey: sqlcat.SchemaVersionV1,
 	})
 	s.Require().NoError(err)
+	ret := cat.(*sqlcat.Catalog)
+	s.T().Cleanup(func() { _ = ret.Close() })
 
-	return cat.(*sqlcat.Catalog)
-}
-
-func (s *SqliteCatalogTestSuite) TearDownTest() {
-	s.Require().NoError(os.RemoveAll(s.warehouse))
+	return ret
 }
 
 func (s *SqliteCatalogTestSuite) getDB() *sql.DB {
 	sqldb, err := sql.Open(sqliteshim.ShimName, s.catalogUri())
 	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = sqldb.Close() })
 
 	return sqldb
 }
@@ -295,8 +304,10 @@ func (s *SqliteCatalogTestSuite) getCatalogMemory() *sqlcat.Catalog {
 		"warehouse":       "file://" + s.warehouse,
 	})
 	s.Require().NoError(err)
+	ret := cat.(*sqlcat.Catalog)
+	s.T().Cleanup(func() { _ = ret.Close() })
 
-	return cat.(*sqlcat.Catalog)
+	return ret
 }
 
 func (s *SqliteCatalogTestSuite) getCatalogSqlite() *sqlcat.Catalog {
@@ -308,8 +319,10 @@ func (s *SqliteCatalogTestSuite) getCatalogSqlite() *sqlcat.Catalog {
 		"warehouse":       "file://" + s.warehouse,
 	})
 	s.Require().NoError(err)
+	ret := cat.(*sqlcat.Catalog)
+	s.T().Cleanup(func() { _ = ret.Close() })
 
-	return cat.(*sqlcat.Catalog)
+	return ret
 }
 
 func (s *SqliteCatalogTestSuite) TestSqlCatalogType() {
@@ -563,8 +576,10 @@ func (s *SqliteCatalogTestSuite) loadCatalogV0NoOptIn() *sqlcat.Catalog {
 		"init_catalog_tables": "false",
 	})
 	s.Require().NoError(err)
+	ret := cat.(*sqlcat.Catalog)
+	s.T().Cleanup(func() { _ = ret.Close() })
 
-	return cat.(*sqlcat.Catalog)
+	return ret
 }
 
 func (s *SqliteCatalogTestSuite) loadCatalogV0NoInitWithV1Optin() *sqlcat.Catalog {
@@ -578,8 +593,10 @@ func (s *SqliteCatalogTestSuite) loadCatalogV0NoInitWithV1Optin() *sqlcat.Catalo
 		sqlcat.SchemaVersionKey: sqlcat.SchemaVersionV1,
 	})
 	s.Require().NoError(err)
+	ret := cat.(*sqlcat.Catalog)
+	s.T().Cleanup(func() { _ = ret.Close() })
 
-	return cat.(*sqlcat.Catalog)
+	return ret
 }
 
 func (s *SqliteCatalogTestSuite) icebergTypeColumnAbsent(sqldb *sql.DB) {
@@ -817,6 +834,7 @@ func (s *SqliteCatalogTestSuite) TestCatalogNameMatchesLoaderArg() {
 	s.Require().NoError(err)
 	sqlCat, ok := cat.(*sqlcat.Catalog)
 	s.Require().True(ok, "expected *sqlcat.Catalog")
+	defer sqlCat.Close()
 	s.Equal(catalogName, sqlCat.Name(), "SQL catalog must surface the name passed to catalog.Load")
 
 	ns := table.Identifier{"test"}
@@ -831,6 +849,7 @@ func (s *SqliteCatalogTestSuite) TestCatalogNameMatchesLoaderArg() {
 	s.Require().NoError(err)
 	otherSQLCat, ok := otherCat.(*sqlcat.Catalog)
 	s.Require().True(ok, "expected *sqlcat.Catalog")
+	defer otherSQLCat.Close()
 	s.Equal("sql", otherSQLCat.Name())
 
 	otherNS, err := otherSQLCat.ListNamespaces(ctx, table.Identifier{})
@@ -946,7 +965,7 @@ func (s *SqliteCatalogTestSuite) TestMetricsReporterWiring() {
 		// leaning on shared suite fixtures.
 		dir, err := os.MkdirTemp(os.TempDir(), "test_sql_reporter_*")
 		s.Require().NoError(err)
-		s.T().Cleanup(func() { s.Require().NoError(os.RemoveAll(dir)) })
+		s.T().Cleanup(func() { _ = os.RemoveAll(dir) })
 
 		uri := "file://" + filepath.Join(dir, "sql-catalog.db")
 		warehouse := "file://" + dir

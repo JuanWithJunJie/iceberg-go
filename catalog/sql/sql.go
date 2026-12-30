@@ -34,6 +34,7 @@ import (
 	"github.com/apache/iceberg-go"
 	"github.com/apache/iceberg-go/catalog"
 	"github.com/apache/iceberg-go/catalog/internal"
+	"github.com/apache/iceberg-go/internal/fileuri"
 	"github.com/apache/iceberg-go/io"
 	"github.com/apache/iceberg-go/metrics"
 	"github.com/apache/iceberg-go/table"
@@ -195,6 +196,9 @@ func init() {
 		}
 
 		uri := strings.TrimPrefix(p.Get("uri", ""), "sql://")
+		if SupportedDialect(dialect) == SQLite {
+			uri = normalizeSQLiteURI(uri)
+		}
 		sqldb, err := sql.Open(driver, uri)
 		if err != nil {
 			return nil, err
@@ -216,6 +220,22 @@ func init() {
 
 		return cat, nil
 	}))
+}
+
+// normalizeSQLiteURI accepts the native Windows spelling produced by older
+// callers that concatenate "file://" with a filesystem path. SQLite expects a
+// slash-normalized URI with the drive in the path component.
+func normalizeSQLiteURI(uri string) string {
+	if len(uri) <= len("file://") || !strings.EqualFold(uri[:len("file://")], "file://") {
+		return uri
+	}
+
+	rawPath := uri[len("file://"):]
+	if !fileuri.HasWindowsDrivePrefix(rawPath) || !strings.Contains(rawPath, "\\") {
+		return uri
+	}
+
+	return "file:///" + strings.ReplaceAll(rawPath, "\\", "/")
 }
 
 var (

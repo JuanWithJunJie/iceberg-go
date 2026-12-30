@@ -137,6 +137,21 @@ func shouldSuppressPermissionError(err error) bool {
 		(err != nil && strings.Contains(err.Error(), "AuthorizationPermissionMismatch"))
 }
 
+// isWindowsDrivePath prevents url.Parse from treating a Windows drive letter
+// as a URI scheme.
+func isWindowsDrivePath(value string) bool {
+	if len(value) < 3 || value[1] != ':' {
+		return false
+	}
+
+	drive := value[0]
+	if !((drive >= 'a' && drive <= 'z') || (drive >= 'A' && drive <= 'Z')) {
+		return false
+	}
+
+	return value[2] == '/' || value[2] == '\\'
+}
+
 // validateIdentifier checks that an identifier is non-empty and that each
 // component is safe for use as a path segment. It rejects nil/empty
 // identifiers, empty parts, path traversal sequences, and components
@@ -219,19 +234,20 @@ func NewCatalog(ctx context.Context, name, warehouse string, props iceberg.Prope
 		return nil, errors.New("hadoop catalog requires a warehouse path")
 	}
 
+	windowsDrivePath := isWindowsDrivePath(warehouse)
 	u, err := url.Parse(warehouse)
 	if err != nil {
 		return nil, fmt.Errorf("hadoop catalog: invalid warehouse path: %w", err)
 	}
 
-	isLocal := u.Scheme == "" || u.Scheme == "file"
+	isLocal := windowsDrivePath || u.Scheme == "" || u.Scheme == "file"
 	allowUnsafeCommits := props.GetBool("allow-unsafe-commits", false)
 
 	if !isLocal && !allowUnsafeCommits {
 		return nil, fmt.Errorf("hadoop catalog: when using warehouse scheme %q, `allow-unsafe-commits` must be set to true; this implementation is not atomic and can lose data with concurrent commits", u.Scheme)
 	}
 
-	if isLocal {
+	if isLocal && !windowsDrivePath {
 		if u.Opaque != "" {
 			warehouse = u.Opaque
 		} else {

@@ -35,6 +35,18 @@ type FileURI struct {
 // Parse parses hierarchical and opaque file URIs using the same lexical rules
 // for every FileIO consumer.
 func Parse(name string) (FileURI, error) {
+	// Windows callers commonly construct a file URI by concatenating
+	// "file://" and a native path. net/url interprets the drive letter as the
+	// authority and rejects the following backslash as an invalid port. Accept
+	// that legacy spelling and normalize it to the hierarchical /C:/ form.
+	if len(name) > len("file://") && strings.EqualFold(name[:len("file://")], "file://") {
+		rawPath := name[len("file://"):]
+		if HasWindowsDrivePrefix(rawPath) && strings.Contains(rawPath, "\\") {
+			path := "/" + strings.ReplaceAll(rawPath, "\\", "/")
+			return FileURI{parsed: url.URL{Scheme: "file", Path: path}, path: path}, nil
+		}
+	}
+
 	// Common hierarchical local file URIs have no URL components to decode.
 	// Escapes, delimiters, authorities and unusual characters use net/url.
 	if strings.HasPrefix(name, "file:///") {

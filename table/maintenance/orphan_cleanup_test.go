@@ -2894,10 +2894,21 @@ func TestGetReferencedFiles_OverwriteThenExpireExcludesTombstones(t *testing.T) 
 	refs, err := getReferencedFiles(ctx, tbl, fs, 1, true)
 	require.NoError(t, err)
 
-	assert.Contains(t, refs, normalizeFilePath(fileB),
+	assert.True(t, containsNormalizedReference(refs, fileB),
 		"new live file (ADDED in surviving snapshot) must be in reference set")
-	assert.NotContains(t, refs, normalizeFilePath(fileA),
+	assert.False(t, containsNormalizedReference(refs, fileA),
 		"overwritten file (only present as DELETED tombstone) must NOT be in reference set")
+}
+
+func containsNormalizedReference(refs map[string]bool, target string) bool {
+	want := normalizeFilePath(target)
+	for path := range refs {
+		if normalizeFilePath(path) == want {
+			return true
+		}
+	}
+
+	return false
 }
 
 // dataFilePathsFromSnapshot returns the data-file paths referenced by the

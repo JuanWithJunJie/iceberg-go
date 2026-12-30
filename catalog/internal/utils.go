@@ -27,6 +27,7 @@ import (
 	"maps"
 	"net/url"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ import (
 	"github.com/apache/iceberg-go"
 	"github.com/apache/iceberg-go/catalog"
 	iceinternal "github.com/apache/iceberg-go/internal"
+	"github.com/apache/iceberg-go/internal/fileuri"
 	"github.com/apache/iceberg-go/internal/uuid"
 	icebergio "github.com/apache/iceberg-go/io"
 	"github.com/apache/iceberg-go/table"
@@ -222,14 +224,59 @@ func ResolveTableLocationWithNamespace(
 
 func getDefaultWarehouseLocation(namespaceKey, tablename string, nsprops, catprops iceberg.Properties) (string, error) {
 	if dblocation := nsprops.Get("location", ""); dblocation != "" {
-		return url.JoinPath(dblocation, tablename)
+		return joinCatalogLocation(dblocation, tablename)
 	}
 
 	if warehousepath := catprops.Get("warehouse", ""); warehousepath != "" {
-		return url.JoinPath(warehousepath, namespaceKey+".db", tablename)
+		databasePath := namespaceKey + ".db"
+		if isWindowsFileLocation(warehousepath) {
+			databasePath = escapeWindowsPathComponent(databasePath)
+		}
+
+		return joinCatalogLocation(warehousepath, databasePath, tablename)
 	}
 
 	return "", errors.New("no default path set, please specify a location when creating a table")
+}
+
+func isWindowsFileLocation(location string) bool {
+	if filepath.VolumeName(location) != "" {
+		return true
+	}
+
+	if len(location) <= len("file://") || !strings.EqualFold(location[:len("file://")], "file://") {
+		return false
+	}
+
+	rawPath := strings.ReplaceAll(location[len("file://"):], "\\", "/")
+	return fileuri.HasWindowsDrivePrefix(rawPath) || fileuri.IsWindowsDriveURIPath(rawPath)
+}
+
+func escapeWindowsPathComponent(component string) string {
+	var escaped strings.Builder
+	for _, r := range component {
+		switch r {
+		case '<', '>', ':', '"', '/', '\\', '|', '?', '*':
+			fmt.Fprintf(&escaped, "~%02X", r)
+		default:
+			escaped.WriteRune(r)
+		}
+	}
+
+	return escaped.String()
+}
+
+// joinCatalogLocation preserves legacy file:// plus native Windows paths. The
+// standard URL helper treats the drive letter as a URI authority and rejects
+// the backslash path, while catalog locations are intentionally kept in their
+// original spelling.
+func joinCatalogLocation(location string, elem ...string) (string, error) {
+	if len(location) > len("file://") && strings.EqualFold(location[:len("file://")], "file://") &&
+		fileuri.HasWindowsDrivePrefix(location[len("file://"):]) {
+		return strings.TrimRight(location, "/\\") + "/" + strings.Join(elem, "/"), nil
+	}
+
+	return url.JoinPath(location, elem...)
 }
 
 // (\d+)            -> version number
@@ -243,6 +290,10 @@ var (
 )
 
 func ParseMetadataVersion(location string) int {
+	// Metadata locations may come from catalogs as native Windows paths. The
+	// metadata filename grammar is URI-like and uses forward slashes, so make
+	// the separator explicit before taking the final path component.
+	location = strings.ReplaceAll(location, "\\", "/")
 	if strings.HasSuffix(location, "/") {
 		return -1
 	}

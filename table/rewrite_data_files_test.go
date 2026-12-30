@@ -1823,6 +1823,10 @@ func parquetFiles(t *testing.T, location string) []string {
 	paths, err := filepath.Glob(filepath.Join(location, "data", "*.parquet"))
 	require.NoError(t, err)
 
+	for i := range paths {
+		paths[i] = filepath.ToSlash(paths[i])
+	}
+
 	return paths
 }
 

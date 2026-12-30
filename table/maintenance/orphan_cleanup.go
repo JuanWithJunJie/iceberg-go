@@ -521,7 +521,11 @@ func planOrphanFiles(ctx context.Context, tbl *table.Table, cfg *orphanCleanupCo
 			if gctx.Err() != nil {
 				return gctx.Err()
 			}
-			if info.IsDir() || !info.ModTime().Before(cutoff) {
+			// A zero age threshold is the explicit test and maintenance
+			// configuration for including every listed file, including files
+			// created immediately before the scan whose timestamp may equal the
+			// cutoff on a coarse-resolution backend.
+			if info.IsDir() || (cfg.olderThan > 0 && !info.ModTime().Before(cutoff)) {
 				return nil
 			}
 			scannedFiles = append(scannedFiles, scannedFile{path: path, size: info.Size()})

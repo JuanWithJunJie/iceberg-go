@@ -25,6 +25,7 @@ import (
 
 	"github.com/apache/iceberg-go"
 	"github.com/apache/iceberg-go/catalog"
+	"github.com/apache/iceberg-go/internal/fileuri"
 	"github.com/apache/iceberg-go/internal/uuid"
 	"github.com/apache/iceberg-go/table"
 	"github.com/stretchr/testify/assert"
@@ -150,11 +151,20 @@ func testCreateTableWithLocation(t *testing.T, cfg Config) {
 func isUnder(t *testing.T, path, dir string) bool {
 	t.Helper()
 
-	p, err := url.Parse(path)
+	p, err := parseTestLocation(path)
 	require.NoError(t, err)
-	d, err := url.Parse(dir)
+	d, err := parseTestLocation(dir)
 	require.NoError(t, err)
 
 	return p.Scheme == d.Scheme && p.Host == d.Host &&
 		strings.HasPrefix(p.Path, strings.TrimSuffix(d.Path, "/")+"/")
+}
+
+func parseTestLocation(location string) (*url.URL, error) {
+	if len(location) > len("file://") && strings.EqualFold(location[:len("file://")], "file://") &&
+		fileuri.HasWindowsDrivePrefix(location[len("file://"):]) {
+		location = "file:///" + strings.ReplaceAll(location[len("file://"):], "\\", "/")
+	}
+
+	return url.Parse(location)
 }
